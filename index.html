@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Para el amor de mi vida</title>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; font-family: 'Arial', sans-serif; }
+        canvas { position: absolute; top: 0; left: 0; }
+        
+        #contenedor-inicial {
+            position: relative; z-index: 500; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; height: 100vh;
+            background: radial-gradient(circle, #1a0a00 0%, #000 100%);
+        }
+        .botella { font-size: 120px; cursor: pointer; filter: drop-shadow(0 0 20px #f3e5ab); animation: flotar 3s infinite ease-in-out; }
+        @keyframes flotar { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-20px) rotate(5deg); } }
+        
+        .mensaje-botella { color: #f3e5ab; text-align: center; margin-top: 20px; text-shadow: 0 0 10px #000; }
+        
+        #ui-pregunta, #ui-final {
+            position: absolute; z-index: 1000; text-align: center; width: 100%; top: 40%; 
+            display: none; pointer-events: none;
+        }
+        .controles { display: flex; justify-content: center; gap: 20px; pointer-events: auto; margin-top: 30px; }
+        
+        button {
+            padding: 18px 40px; font-size: 1.8rem; border: none; border-radius: 50px;
+            cursor: pointer; font-weight: bold; transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        #btn-abrir { background: #f3e5ab; color: #5d4037; box-shadow: 0 0 30px rgba(243,229,171,0.5); }
+        #btn-si { background: #0077be; color: white; box-shadow: 0 0 30px #0077be; }
+        #btn-no { background: #333; color: #888; }
+        
+        h2 { color: white; font-size: 3.5rem; text-shadow: 0 0 20px #ff2d55, 0 0 40px #000; margin: 0; }
+    </style>
+</head>
+<body>
+
+    <div id="contenedor-inicial">
+        <div class="botella" onclick="iniciarTodo()">🍾</div>
+        <div class="mensaje-botella">
+            <p style="font-size: 1.5rem;">Has encontrado algo especial...</p>
+            <button id="btn-abrir" onclick="iniciarTodo()">ABRIR MENSAJE</button>
+        </div>
+    </div>
+
+    <div id="ui-pregunta">
+        <h2>¿Quieres ser mi San Valentín este 14?</h2>
+        <div class="controles">
+            <button id="btn-si" onclick="aceptar()">¡SÍ, ACEPTO!</button>
+            <button id="btn-no" onmouseover="huir()" onclick="huir()">No</button>
+        </div>
+    </div>
+
+    <div id="ui-final">
+        <h2 id="texto-final"></h2>
+    </div>
+
+    <canvas id="canvas1"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas1');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let particles = [];
+        let hearts = [];
+        let flowers = [];
+        let mouse = { x: null, y: null, radius: 150 };
+        let state = 'inicio';
+        let msgIndex = 0;
+        let escalaSi = 1;
+
+        const mensajes = [
+            "Te Amo", "I Love You", "Je t'aime", "Eu te amo", 
+            "Casi 5 años juntos...", "Eres mi vida entera", "Mi niña preciosa"
+        ];
+
+        class Heart {
+            constructor(x, y, size, speedX, speedY, color = '#ff2d55') {
+                this.x = x; this.y = y;
+                this.size = size;
+                this.speedX = speedX; this.speedY = speedY;
+                this.opacity = 1;
+                this.color = color;
+            }
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.opacity;
+                ctx.font = `${this.size}px Arial`;
+                ctx.fillText('❤️', this.x, this.y);
+                ctx.restore();
+            }
+            update() {
+                this.x += this.speedX; this.y += this.speedY;
+                if (state === 'final' && this.opacity > 0) this.opacity -= 0.005;
+                if (this.y > canvas.height + 50) this.y = -50;
+            }
+        }
+
+        class Particle {
+            constructor(x, y) {
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * canvas.height;
+                this.baseX = x; this.baseY = y;
+                this.size = 2.5;
+                this.density = (Math.random() * 30) + 2;
+            }
+            update() {
+                let dx = mouse.x - this.x;
+                let dy = mouse.y - this.y;
+                let dist = Math.sqrt(dx*dx + dy*dy);
+                if (dist < mouse.radius) {
+                    this.x -= dx/5; this.y -= dy/5;
+                } else {
+                    this.x += (this.baseX - this.x) * 0.1;
+                    this.y += (this.baseY - this.y) * 0.1;
+                }
+            }
+            draw() {
+                ctx.fillStyle = '#ff2d55';
+                ctx.shadowBlur = 10; ctx.shadowColor = '#ff2d55';
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI*2); ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        function escribir(texto) {
+            particles = [];
+            let fontSize = Math.min(canvas.width / 10, 100);
+            ctx.font = `bold ${fontSize}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.clearRect(0,0,canvas.width, canvas.height);
+            ctx.fillText(texto, canvas.width/2, canvas.height/2);
+            const data = ctx.getImageData(0,0,canvas.width, canvas.height).data;
+            for(let y=0; y<canvas.height; y+=5) {
+                for(let x=0; x<canvas.width; x+=5) {
+                    if(data[(y*4*canvas.width)+(x*4)+3] > 128) particles.push(new Particle(x,y));
+                }
+            }
+        }
+
+        function crearJardin() {
+            flowers = [];
+            for(let i=0; i<80; i++) {
+                flowers.push({
+                    x: Math.random() * canvas.width,
+                    h: 100 + Math.random() * 200,
+                    c: Math.random() > 0.5 ? '#0077be' : '#87ceeb',
+                    off: Math.random() * 100
+                });
+            }
+        }
+
+        function iniciarTodo() {
+            document.getElementById('contenedor-inicial').style.display = 'none';
+            state = 'jugando';
+            crearJardin();
+            for(let i=0; i<60; i++) hearts.push(new Heart(Math.random()*canvas.width, Math.random()*canvas.height, Math.random()*20+10, (Math.random()-0.5)*2, Math.random()*2+1));
+            progresarMensajes();
+            animate();
+        }
+
+        function progresarMensajes() {
+            if (msgIndex < mensajes.length) {
+                escribir(mensajes[msgIndex]);
+                msgIndex++;
+                setTimeout(progresarMensajes, 3000);
+            } else {
+                particles = [];
+                document.getElementById('ui-pregunta').style.display = 'block';
+            }
+        }
+
+        function huir() {
+            escalaSi += 0.4;
+            const btnNo = document.getElementById('btn-no');
+            const btnSi = document.getElementById('btn-si');
+            btnSi.style.transform = `scale(${escalaSi})`;
+            btnNo.style.position = 'absolute';
+            btnNo.style.left = Math.random()*80+'%'; btnNo.style.top = Math.random()*80+'%';
+        }
+
+        function aceptar() {
+            state = 'final';
+            document.getElementById('ui-pregunta').style.display = 'none';
+            document.getElementById('ui-final').style.display = 'block';
+            document.getElementById('texto-final').innerHTML = "¡SABÍA QUE DIRÍAS QUE SÍ!<br>TE AMO DEMASIADO ❤️";
+            // Explosión masiva de 300 corazones
+            for(let i=0; i<300; i++) {
+                hearts.push(new Heart(canvas.width/2, canvas.height/2, Math.random()*30+10, (Math.random()-0.5)*20, (Math.random()-0.5)*20, '#ff2d55'));
+            }
+        }
+
+        function animate() {
+            // Fondo con rastro suave
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 1. Dibujar Corazones de fondo
+            hearts.forEach((h, i) => {
+                h.update(); h.draw();
+                if(h.opacity <= 0) hearts.splice(i, 1);
+            });
+
+            // 2. Dibujar Tulipanes (siempre detrás de las letras)
+            if(state === 'final') {
+                flowers.forEach(f => {
+                    ctx.strokeStyle = '#1b4d3e'; ctx.lineWidth = 4;
+                    ctx.beginPath(); ctx.moveTo(f.x, canvas.height);
+                    let sway = Math.sin(Date.now()*0.002 + f.off) * 20;
+                    ctx.quadraticCurveTo(f.x + sway, canvas.height - f.h/2, f.x + sway, canvas.height - f.h);
+                    ctx.stroke();
+                    ctx.fillStyle = f.c;
+                    ctx.beginPath(); ctx.ellipse(f.x + sway, canvas.height - f.h, 18, 25, 0, 0, Math.PI*2); ctx.fill();
+                });
+            }
+
+            // 3. Dibujar Letras (siempre al frente)
+            particles.forEach(p => { p.update(); p.draw(); });
+
+            requestAnimationFrame(animate);
+        }
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+            if(state === 'final') crearJardin();
+        });
+        window.addEventListener('mousemove', e => { mouse.x = e.x; mouse.y = e.y; });
+    </script>
+</body>
+</html>
